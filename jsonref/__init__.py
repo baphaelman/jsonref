@@ -557,8 +557,43 @@ def dumps(obj, **kwargs):
     return json.dumps(obj, **kwargs)
 
 
+def _references_only(obj, _active=None):
+    """
+    Copy `obj`, swapping each :class:`JsonRef` for its original reference
+    object. JSON's pure-Python encoder (used with ``indent``) treats a
+    `JsonRef` to a string or number as that type, then fails to encode it.
+
+    """
+    if hasattr(obj, "__reference__"):
+        return obj.__reference__
+    if not isinstance(obj, (dict, list, tuple)):
+        return obj
+    if _active is None:
+        _active = set()
+    if id(obj) in _active:
+        # Circular structure; leave it for the json module to report.
+        return obj
+    _active.add(id(obj))
+    try:
+        if isinstance(obj, dict):
+            return {k: _references_only(v, _active) for k, v in obj.items()}
+        return [_references_only(v, _active) for v in obj]
+    finally:
+        _active.discard(id(obj))
+
+
 def _ref_encoder_factory(cls):
     class JSONRefEncoder(cls):
+        def encode(self, o):
+            if hasattr(o, "__reference__"):
+                o = o.__reference__
+            return super(JSONRefEncoder, self).encode(o)
+
+        def iterencode(self, o, _one_shot=False):
+            return super(JSONRefEncoder, self).iterencode(
+                _references_only(o), _one_shot
+            )
+
         def default(self, o):
             if hasattr(o, "__reference__"):
                 return o.__reference__
