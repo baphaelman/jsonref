@@ -1,3 +1,5 @@
+import json as pyjson
+
 from jsonref import load, loads, dump, dumps
 
 
@@ -32,6 +34,28 @@ class TestApi(object):
         dump(loaded, tmpdir.join("out.json"))
         # Our dump function should write the original reference
         assert tmpdir.join("out.json").read() == json
+
+    def test_dumps_indent(self):
+        # References to strings and numbers go through json's pure-Python
+        # encoder when indent is set.
+        json = """{"a": "x", "b": {"$ref": "#/a"}, "c": 1.5, "d": {"$ref": "#/c"}}"""
+        expected = pyjson.dumps(pyjson.loads(json), indent=4)
+        assert dumps(loads(json), indent=4) == expected
+
+    def test_dump_indent(self, tmpdir):
+        json = """{"a": "x", "b": {"$ref": "#/a"}}"""
+        dump(loads(json), tmpdir.join("out.json"), indent=4)
+        expected = pyjson.dumps(pyjson.loads(json), indent=4)
+        assert tmpdir.join("out.json").read() == expected
+
+    def test_dumps_top_level_reference(self):
+        loaded = loads("""{"a": "x", "b": {"$ref": "#/a"}}""")
+        assert dumps(loaded["b"], indent=4) == pyjson.dumps({"$ref": "#/a"}, indent=4)
+
+    def test_dumps_indent_recursive(self):
+        json = """{"tree": {"items": {"$ref": "#/tree"}}, "root": {"$ref": "#/tree"}}"""
+        expected = pyjson.dumps(pyjson.loads(json), indent=2)
+        assert dumps(loads(json), indent=2) == expected
 
 
 class TestCustomEncoder:
